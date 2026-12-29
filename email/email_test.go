@@ -181,3 +181,39 @@ func TestEmailContent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestUTF8AddressHeaders(t *testing.T) {
+	messages, body, err := emailToMessages(&Email{
+		From:    "日本語 <me@example.com>",
+		To:      []string{"Zoë <you@example.com>", "other@example.com"},
+		Cc:      []string{"André <cc@example.com>"},
+		Headers: Headers{"Reply-To": "María <reply@example.com>"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messages[0].From != "me@example.com" {
+		t.Fatalf("envelope sender = %q", messages[0].From)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string][]mail.Address{
+		"From":     {{Name: "日本語", Address: "me@example.com"}},
+		"To":       {{Name: "Zoë", Address: "you@example.com"}, {Address: "other@example.com"}},
+		"Cc":       {{Name: "André", Address: "cc@example.com"}},
+		"Reply-To": {{Name: "María", Address: "reply@example.com"}},
+	} {
+		got, err := msg.Header.AddressList(key)
+		if err != nil || len(got) != len(want) {
+			t.Errorf("%s: got %v, error %v", key, got, err)
+			continue
+		}
+		for i, addr := range got {
+			if *addr != want[i] {
+				t.Errorf("%s[%d]: got %#v, want %#v", key, i, *addr, want[i])
+			}
+		}
+	}
+}
